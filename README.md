@@ -1,100 +1,66 @@
-# 家常点餐 🍱
+# 家常点餐
 
-家庭版点餐系统（前后端分离）：手机浏览器点菜，自动按菜谱计算成本、扣减库存、统计每月伙食预算。
+家庭菜单、食材库存和月度伙食账本。前端和后端可以分别安装、启动和部署。
 
-- **后端**：Python Flask，纯 JSON API（本仓库根目录）
-- **前端**：Vue 3 + Vite 单页应用（`frontend/`），移动端底部三 Tab
-- **视觉**：「厨房小黑板 + 家用账本」主题（瓦黑绿/纸灰白/灯笼红/青瓷绿），标题与菜名为楷体
-  （加载 [LXGW 文楷屏显版](https://github.com/lxgw/LxgwWenKai-Screen) CDN，离线时自动回退系统楷体/黑体）
-- **食材配图**：按名称关键词自动匹配 emoji，显示 [Fluent Emoji 3D](https://github.com/microsoft/fluentui-emoji)（微软开源，MIT 协议）
-  立体贴纸。贴纸已下载到本地 `frontend/public/emoji/`（共 76 张，随构建一起部署，**完全离线可用**）；
-  个别缺失文件自动降级 Twemoji（CC-BY 4.0）→ 系统 emoji 字符。
-  关键词与文件映射见 `frontend/src/ingredientPic.js`；补图/加图改映射后运行 `python download_emoji.py` 即可（可重复执行，已下载的跳过）
+| 目录 | 职责 | 默认开发地址 |
+| --- | --- | --- |
+| [frontend/](frontend/) | Vue 3 + Vite，页面、样式、字体和默认配图 | [打开菜单](http://localhost:5173) |
+| [backend/](backend/) | Flask + SQLAlchemy，业务接口、数据库和用户照片 | [健康检查](http://127.0.0.1:5000/api/health) |
+
+## 在本机运行
+
+从仓库根目录打开两个 PowerShell 终端。首次运行时安装对应依赖。
+
+**终端一 · 后端**
+
+```powershell
+cd backend
+python -m pip install -r requirements.txt
+python app.py
+```
+
+**终端二 · 前端**
+
+```powershell
+cd frontend
+npm install
+npm run dev
+```
+
+浏览器打开 [http://localhost:5173](http://localhost:5173)。手机在同一局域网时访问 `http://电脑的局域网IP:5173`。Vite 会代理 `/api/` 和 `/uploads/`，手机无需单独连接 5000 端口。后端只提供接口和上传文件，访问 5000 端口的根路径会收到 JSON 404。原来的根目录命令 `python app.py` 仍可单独启动后端。
+
+## 配置和数据
+
+两端的配置文件分别为 [backend/.env.example](backend/.env.example) 和 [frontend/.env.example](frontend/.env.example)。按需复制为各目录下的 `.env`。旧版根目录的后端配置请放入 `backend/.env`。进程环境变量优先，修改后重启对应服务。
+
+- 当前仓库沿用根目录的 `cook_home.db` 和 `uploads/`，无需搬迁。独立部署后端时，默认在后端目录保存数据。可用 `COOK_DATA_DIR` 指向持久化目录，建议使用绝对路径。迁移时数据库和照片应一起备份。
+- 未指定数据库时使用 SQLite。首次使用空库可在 `backend/` 下执行 `python seed_demo.py`，写入 10 种食材、6 道菜和当月预算。已有食材时跳过。
+- 使用 MySQL / MariaDB 时先创建 `cook_home` 库，再在后端设置 `COOK_DATABASE_URL=mysql+pymysql://用户名:密码@127.0.0.1:3306/cook_home?charset=utf8mb4`。也可以分别设置 `COOK_DB_HOST`、`COOK_DB_PORT`、`COOK_DB_USER`、`COOK_DB_PASSWORD` 和 `COOK_DB_NAME`。完整 URL 优先。后端启动时自动创建缺失的表，手动建表可参考 [schema.sql](backend/schema.sql)。
+- [迁移脚本](backend/migrate_sqlite_to_mysql.py) 默认读取数据目录下的 SQLite 文件，可用 `COOK_SQLITE_PATH` 覆盖。**脚本会清空并重写目标 MySQL 库中的业务数据**，仅用于一次性迁移，使用前请备份。
+
+## 独立部署
+
+后端只需要 `backend/`、Python 依赖及数据目录。生产环境在该目录使用 WSGI 服务加载 `app:app`。前端在 `frontend/` 运行 `npm run build`，将生成的 `dist/` 内容部署到静态站点根目录。生产环境可选择以下方式连接。
+
+### 同源代理
+
+保持 `VITE_API_BASE_URL` 为空。参考 [Nginx 配置](frontend/nginx.conf.example)，将 `/api/` 和 `/uploads/` 原样转发至后端，其余路径由静态站点处理。本地 `npm run dev` 和 `npm run preview` 使用 `COOK_PROXY_TARGET` 指定代理目标，默认是 `http://127.0.0.1:5000`。Vite 代理配置不会打包进静态文件。
+
+### 不同域名直连
+
+例如页面在 `https://menu.example.com`，后端在 `https://api.example.com`。
+
+1. 前端在 `frontend/.env.production` 设置 `VITE_API_BASE_URL=https://api.example.com`，地址不含 `/api`。重新构建并部署。请求接口与显示用户照片都会使用该地址。
+2. 后端在 `backend/.env` 设置 `COOK_ALLOWED_ORIGINS=https://menu.example.com`，多个完整来源用逗号分隔。重启后端。默认不允许跨域读取。
+3. 如需修改本地 Flask 监听地址和端口，使用 `COOK_HOST` 和 `COOK_PORT`。项目未提供用户登录功能，部署时请限制访问范围。数据库密码只放在后端。
+
+## 验证
+
+在 `backend/` 运行 `python smoke_test.py`，使用内存 SQLite 和临时照片目录测试接口、跨域预检、计价、库存与撤销。在 `frontend/` 运行 `npm run build` 后执行 `npm run preview`，打开 [预览页面](http://localhost:4173)，可检验前端构建与代理。
 
 ## 功能
 
-| Tab | 功能 |
-|-----|------|
-| 🍱 菜单 | 按分类浏览菜品；可给菜品拍一张照片（自动压缩）；点开看食材明细（用量/单价/小计/成本合计）；一键点菜，自动扣库存 |
-| 🥬 食材 | 家庭现有食材库存、单价与价值汇总；新增/编辑/删除食材；库存为负表示缺口，提示需要采购 |
-| 💰 预算 | 按月设置伙食预算；实时统计已花费、剩余可用、进度条；本月点餐记录可撤销（回补库存） |
-
-**核心联动**：菜品成本 = Σ(食材用量 × 食材单价)，改食材单价后所有菜品成本实时更新；
-点菜时按当前单价快照记账并扣减库存，撤销订单则回补。
-
-## 目录结构
-
-```
-cook_home/
-├── app.py               # Flask 入口：JSON API + 托管 frontend/dist
-├── models.py            # 数据模型（食材/菜品/菜谱关联/点餐/预算）
-├── config.py            # 数据库配置（读环境变量）
-├── schema.sql           # MariaDB/MySQL 建表脚本
-├── seed_demo.py         # 演示数据
-├── smoke_test.py        # 后端 API 自测脚本
-└── frontend/            # Vue 3 前端
-    ├── index.html
-    ├── vite.config.js   # 开发模式把 /api 代理到 Flask:5000
-    └── src/
-        ├── App.vue      # 外壳：顶栏/Tab栏/弹窗/Toast
-        ├── store.js     # 全局状态 + 业务动作
-        ├── api.js       # 请求封装
-        ├── views/       # 菜单 / 食材 / 预算 三个页面
-        └── components/  # 菜品详情/表单等弹窗
-```
-
-## 快速开始
-
-1. **准备数据库**（MariaDB / MySQL 通用）：
-
-   ```sql
-   CREATE DATABASE cook_home DEFAULT CHARACTER SET utf8mb4 COLLATE utf8mb4_unicode_ci;
-   -- 可选：创建专用账号
-   CREATE USER 'cook'@'%' IDENTIFIED BY '你的密码';
-   GRANT ALL ON cook_home.* TO 'cook'@'%';
-   ```
-   建表脚本见 `schema.sql`（直接运行 `python app.py` 也会自动建表）。
-
-2. **配置连接**（环境变量，任选一种方式）：
-
-   ```bash
-   # 方式一：完整连接串
-   set COOK_DATABASE_URL=mysql+pymysql://cook:你的密码@127.0.0.1:3306/cook_home?charset=utf8mb4
-
-   # 方式二：分开配置（默认 root / 空密码 / 127.0.0.1:3306 / cook_home）
-   set COOK_DB_PASSWORD=你的密码
-   ```
-
-3. **安装依赖**：
-
-   ```bash
-   pip install -r requirements.txt          # 后端
-   cd frontend && npm install && cd ..      # 前端
-   ```
-
-4. **运行（二选一）**：
-
-   ```bash
-   # 生产模式：构建前端后由 Flask 一并托管（手机访问只需 5000 端口）
-   cd frontend && npm run build && cd ..
-   python seed_demo.py    # 可选：演示数据（10 种食材、6 道菜、9 月预算）
-   python app.py          # 打开 http://<电脑IP>:5000
-
-   # 开发模式：前后端分离热更新（改前端代码实时生效）
-   python app.py                # 终端 1：API 在 5000
-   cd frontend && npm run dev   # 终端 2：页面在 5173，/api 自动代理
-   ```
-
-5. **手机访问**：手机连同一 Wi-Fi，浏览器打开 `http://<电脑IP>:5000`（电脑用 `ipconfig` 查 IP）。
-   开发模式的 5173 端口需 `vite --host` 才能局域网访问。首次如被 Windows 防火墙拦截，允许 Python 通过即可。
-
-## 其他说明
-
-- `python smoke_test.py`：接口自测（用临时 SQLite 跑通全部 API，不依赖数据库密码）
-- 月份汇总按自然月统计；预算页可用 ‹ › 按钮查看历史月份
-- 单价支持 4 位小数（适配"元/克"类小单位）；金额展示保留 2 位
-- 菜品照片存放在 `uploads/` 目录（自动压缩到长边 1280px，需 Pillow：`pip install Pillow`），
-  上传/删除接口为 `POST/DELETE /api/dishes/<id>/image`，重复上传自动清理旧图
-- 若菜谱食材被删除，菜品明细中对应行自动移除，成本自动重算
-- 注意：Windows 下 Python 自带的 MIME 表可能把 .js 判为 text/plain，`app.py` 里已强制修正，
-  否则 Vue 构建产物（ES module）会被浏览器拒绝执行
+- **菜单**支持按分类、菜名和食材查找菜品。随机选菜优先选择食材齐全的菜，调整份数时同步计算用量、缺口和总价。菜谱为空或任一食材库存不足时不能下单；后端返回 409 并列出缺口，库存不会被扣成负数。
+- **冰箱**按采购金额和数量换算单价，库存允许负数。待补货列表展示缺货与用完的食材，库存价值只统计现有存量。
+- **账本**支持按月设置预算、查看支出和余额。预算填 0 表示取消。新订单在 `order_usage` 中记录实际扣减量，撤销时按原用量回补，跳过已删除或更改单位的食材。旧订单没有快照时按当前菜谱回补。
+- **配图**优先显示上传的照片，上传接口为 `POST /api/dishes/<id>/image`，服务器自动将照片长边缩放到 1280 像素以内。默认配图使用[本地生成的示意图](.design_shots/kitchen-art.md)及 [Fluent Emoji 3D](https://github.com/microsoft/fluentui-emoji)（MIT）。食材贴纸缺失时回退至 Twemoji（CC BY 4.0）或系统表情。补图可在前端目录运行 `python download_emoji.py`。标题使用 [Ma Shan Zheng 字体子集](frontend/public/kitchen/OFL.txt)。

@@ -1,49 +1,59 @@
 <script setup>
-import { ref } from 'vue'
+import { computed, ref } from 'vue'
 import { state, placeOrder, deleteDish, openModal } from '../store'
 import { fmt, fmtPrice } from '../utils'
+import DishPhoto from './DishPhoto.vue'
+import Icon from './Icon.vue'
 
 const dish = state.modal.data
 const qty = ref(1)
-const dec = () => (qty.value = Math.max(1, qty.value - 1))
-const inc = () => (qty.value = Math.min(99, qty.value + 1))
+const note = ref('')
+// 用量保留两位、单价四位，先用整数累加，最后按分取整。
+const rows = computed(() => dish.ingredients.map(i => {
+  const units = Math.round(i.quantity * 100) * qty.value
+  return {
+    ...i, amount: units / 100,
+    missing: (units - Math.round(i.stock * 100)) / 100,
+    cost: units * Math.round(i.price * 10000),
+  }
+}))
+const money = cost => fmt(Math.round(cost / 10000) / 100)
+const total = computed(() => money(rows.value.reduce((sum, r) => sum + r.cost, 0)))
+const canOrder = computed(() => rows.value.length > 0 && rows.value.every(r => r.missing <= 0))
 </script>
 
 <template>
   <div>
-    <h2>
-      {{ dish.name }}
-      <button class="link-btn" style="float: right; color: var(--sub)" @click="deleteDish(dish)">划掉</button>
-      <button class="link-btn" style="float: right" @click="openModal('dishForm', dish)">改一改</button>
-    </h2>
+    <h2 id="modal-title">{{ dish.name }}</h2>
+    <div class="actions">
+      <button class="link-btn" @click="openModal('dishForm', dish)">编辑菜品</button>
+      <button class="link-btn muted" @click="deleteDish(dish)">删除</button>
+    </div>
+    <DishPhoto :dish="dish" />
     <p v-if="dish.description" class="desc">{{ dish.description }}</p>
-    <img v-if="dish.image" :src="'/uploads/' + dish.image" class="dish-hero" alt="" />
-
-    <table class="detail-table">
-      <tr>
-        <th>用到的食材</th><th class="num">用量</th><th class="num">单价</th><th class="num">小计</th>
-      </tr>
-      <tr v-for="i in dish.ingredients" :key="i.ingredient_id">
-        <td>{{ i.name }} <span v-if="i.stock < i.quantity" class="stock-out">库存不够</span></td>
-        <td class="num">{{ i.quantity }} {{ i.unit }}</td>
-        <td class="num">{{ fmtPrice(i.price) }}/{{ i.unit }}</td>
-        <td class="num">{{ fmt(i.subtotal) }}</td>
-      </tr>
-      <tr v-if="!dish.ingredients.length">
-        <td colspan="4" style="color: var(--sub)">还没配食材明细，点「改一改」补上</td>
-      </tr>
-      <tr class="total-row">
-        <td>做一份要花</td>
-        <td colspan="3" class="num price">¥{{ fmt(dish.cost) }}</td>
-      </tr>
+    <table v-if="rows.length" class="detail-table">
+      <thead>
+        <tr><th>食材</th><th>{{ qty }} 份用量</th><th>单价</th><th>小计</th></tr>
+      </thead>
+      <tbody>
+        <tr v-for="i in rows" :key="i.ingredient_id">
+          <td>{{ i.name }}<small v-if="i.missing > 0" class="danger">缺 {{ i.missing }} {{ i.unit }}</small></td>
+          <td>{{ i.amount }} {{ i.unit }}</td>
+          <td>¥{{ fmtPrice(i.price) }}/{{ i.unit }}</td>
+          <td>¥{{ money(i.cost) }}</td>
+        </tr>
+      </tbody>
     </table>
-
-    <div class="btn-row" style="justify-content: space-between; align-items: center">
+    <p v-else class="desc danger">还没添加食材，请先补充菜谱再点餐。</p>
+    <input v-model.trim="note" class="note" placeholder="点餐备注（选填）" aria-label="点餐备注" maxlength="200" />
+    <div class="order-row">
       <div class="stepper">
-        <button aria-label="减一份" @click="dec">−</button><b>{{ qty }}</b><button aria-label="加一份" @click="inc">＋</button>
+        <button aria-label="减一份" :disabled="qty === 1" @click="qty--"><Icon name="minus" /></button>
+        <b>{{ qty }}</b>
+        <button aria-label="加一份" :disabled="qty === 99" @click="qty++"><Icon name="plus" /></button>
       </div>
-      <button class="btn-primary" style="width: auto; padding: 12px 26px; letter-spacing: 4px" @click="placeOrder(dish, qty)">
-        就吃这道
+      <button class="primary" :disabled="state.saving || !canOrder" @click="placeOrder(dish, qty, note)">
+        {{ canOrder ? `确认点餐 ¥${total}` : (rows.length ? '食材不足，无法点餐' : '请先补充食材') }}
       </button>
     </div>
   </div>

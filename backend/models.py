@@ -1,9 +1,14 @@
 """数据模型：食材 / 菜单(含食材明细) / 点餐记录 / 月度预算"""
 from datetime import datetime
+from decimal import Decimal, ROUND_HALF_UP
 
 from flask_sqlalchemy import SQLAlchemy
 
 db = SQLAlchemy()
+
+
+def money(amount):
+    return Decimal(amount).quantize(Decimal("0.01"), rounding=ROUND_HALF_UP)
 
 
 class Ingredient(db.Model):
@@ -21,7 +26,7 @@ class Ingredient(db.Model):
 
     @property
     def value(self):
-        return float(self.price or 0) * float(self.stock or 0)
+        return self.price * self.stock
 
     def to_dict(self):
         return {
@@ -30,7 +35,7 @@ class Ingredient(db.Model):
             "unit": self.unit,
             "price": float(self.price or 0),
             "stock": float(self.stock or 0),
-            "value": round(self.value, 2),
+            "value": float(money(self.value)),
             "updated_at": self.updated_at.strftime("%m-%d %H:%M") if self.updated_at else "",
         }
 
@@ -45,7 +50,7 @@ class DishIngredient(db.Model):
     ingredient_id = db.Column(db.Integer, db.ForeignKey("ingredients.id", ondelete="CASCADE"), nullable=False)
     quantity = db.Column(db.Numeric(10, 2), nullable=False, default=0)
 
-    ingredient = db.relationship("Ingredient")
+    ingredient = db.relationship("Ingredient", lazy="joined")
 
 
 class Dish(db.Model):
@@ -65,7 +70,7 @@ class Dish(db.Model):
 
     @property
     def cost(self):
-        return sum(float(l.quantity or 0) * float(l.ingredient.price or 0) for l in self.links)
+        return sum(link.quantity * link.ingredient.price for link in self.links)
 
     def to_dict(self):
         return {
@@ -74,7 +79,7 @@ class Dish(db.Model):
             "category": self.category,
             "description": self.description or "",
             "image": self.image,
-            "cost": round(self.cost, 2),
+            "cost": float(money(self.cost)),
             "ingredients": [
                 {
                     "ingredient_id": l.ingredient_id,
@@ -82,7 +87,7 @@ class Dish(db.Model):
                     "unit": l.ingredient.unit,
                     "quantity": float(l.quantity or 0),
                     "price": float(l.ingredient.price or 0),
-                    "subtotal": round(float(l.quantity or 0) * float(l.ingredient.price or 0), 2),
+                    "subtotal": float(money(l.quantity * l.ingredient.price)),
                     "stock": float(l.ingredient.stock or 0),
                 }
                 for l in self.links
@@ -102,18 +107,31 @@ class Order(db.Model):
     cost = db.Column(db.Numeric(10, 2), nullable=False, default=0)
     note = db.Column(db.String(200))
     ordered_at = db.Column(db.DateTime, default=datetime.now, nullable=False, index=True)
+    usage = db.relationship("OrderUsage", lazy="selectin", cascade="all, delete-orphan")
 
     def to_dict(self):
         return {
             "id": self.id,
             "dish_id": self.dish_id,
             "dish_name": self.dish_name,
+            "has_snapshot": bool(self.usage),
             "quantity": self.quantity,
             "unit_cost": float(self.unit_cost or 0),
             "cost": float(self.cost or 0),
             "note": self.note or "",
             "ordered_at": self.ordered_at.strftime("%Y-%m-%d %H:%M"),
         }
+
+
+class OrderUsage(db.Model):
+    """按订单记录实际扣减量。删除食材时保留记录，避免 ID 复用导致误补。"""
+    __tablename__ = "order_usage"
+
+    id = db.Column(db.Integer, primary_key=True)
+    order_id = db.Column(db.Integer, db.ForeignKey("orders.id", ondelete="CASCADE"), nullable=False, index=True)
+    ingredient_id = db.Column(db.Integer, db.ForeignKey("ingredients.id", ondelete="SET NULL"))
+    unit = db.Column(db.String(16))
+    quantity = db.Column(db.Numeric(12, 2), nullable=False)
 
 
 class Budget(db.Model):

@@ -7,7 +7,7 @@ import os
 import urllib.parse
 import urllib.request
 
-DEST = os.path.join(os.path.dirname(os.path.abspath(__file__)), "frontend", "public", "emoji")
+DEST = os.path.join(os.path.dirname(os.path.abspath(__file__)), "public", "emoji")
 
 # 本地文件名 -> 仓库内相对路径
 ASSETS = {

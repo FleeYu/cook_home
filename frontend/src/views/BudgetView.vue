@@ -1,63 +1,48 @@
 <script setup>
 import { computed } from 'vue'
-import { state, openModal, shiftMonth, deleteOrder, cnMonth } from '../store'
-import { fmtMoney } from '../utils'
+import { state, openModal, setMonth, shiftMonth, deleteOrder } from '../store'
+import { fmtMoney, curMonth } from '../utils'
+import Icon from '../components/Icon.vue'
 
-const monthLabel = computed(() => cnMonth(state.month))
-const hasBudget = computed(() => (state.budget?.budget ?? 0) > 0)
-const pct = computed(() => {
-  if (!hasBudget.value) return 0
-  return Math.min(100, (state.budget.spent / state.budget.budget) * 100)
-})
-const barClass = computed(() => (pct.value >= 100 ? 'over' : pct.value >= 70 ? 'warn' : ''))
-const balanceClass = computed(() => {
-  if (!hasBudget.value) return ''
-  if (state.budget.remaining < 0) return 'red'
-  if (pct.value >= 70) return 'ginger'
-  return 'green'
-})
+const budget = computed(() => state.budget)
+const pct = computed(() => budget.value.budget ? budget.value.spent / budget.value.budget * 100 : 0)
 </script>
 
 <template>
-  <main v-if="state.budget">
+  <main v-if="budget" class="workspace">
+    <div class="heading">
+      <h1>伙食账本</h1>
+      <button class="primary" @click="openModal('budgetForm')">
+        <Icon name="edit" :size="17" />{{ budget.budget ? '调整预算' : '设置预算' }}
+      </button>
+    </div>
     <div class="month-bar">
-      <button class="month-btn" aria-label="上一月" @click="shiftMonth(-1)">‹</button>
-      <span>{{ monthLabel }}</span>
-      <button class="month-btn" aria-label="下一月" @click="shiftMonth(1)">›</button>
+      <button aria-label="上一月" @click="shiftMonth(-1)"><Icon name="left" :size="16" /></button>
+      <b>{{ state.month.replace('-', ' 年 ') }} 月</b>
+      <button aria-label="下一月" @click="shiftMonth(1)"><Icon name="right" :size="16" /></button>
+      <button v-if="state.month !== curMonth()" class="link-btn" @click="setMonth(curMonth())">回到本月</button>
     </div>
-
-    <div class="ledger">
-      <div class="ledger-row">
-        <span class="label">这个月伙食预算</span><span class="leaders"></span>
-        <span class="amount">¥{{ fmtMoney(state.budget.budget) }}</span>
+    <div class="stats">
+      <div>当月预算<strong>{{ budget.budget ? '¥' + fmtMoney(budget.budget) : '未设置' }}</strong></div>
+      <div>已花费<strong>¥{{ fmtMoney(budget.spent) }}</strong></div>
+      <div>{{ pct > 100 ? '超出预算' : '剩余可用' }}
+        <strong :class="{ danger: pct > 100 }">{{ budget.budget ? '¥' + fmtMoney(Math.abs(budget.remaining)) : '—' }}</strong>
       </div>
-      <div class="ledger-row">
-        <span class="label">已经花掉</span><span class="leaders"></span>
-        <span class="amount red">¥{{ fmtMoney(state.budget.spent) }}</span>
+      <div v-if="budget.budget" class="progress">
+        <progress :value="Math.min(pct, 100)" max="100" aria-label="预算使用比例" />已用 {{ +pct.toFixed(1) }}%
       </div>
-      <div class="ledger-row balance">
-        <span class="label">还剩可用</span><span class="leaders"></span>
-        <button class="link-btn" @click="openModal('budgetForm')">{{ hasBudget ? '调整' : '记一笔预算' }}</button>
-        <span class="amount" :class="balanceClass">
-          ¥{{ fmtMoney(hasBudget ? state.budget.remaining : state.budget.spent) }}
+    </div>
+    <h2 class="section-title">点餐记录 <small>{{ budget.orders.length }} 笔</small></h2>
+    <div class="list">
+      <div v-for="o in budget.orders" :key="o.id" class="list-row">
+        <span class="summary">
+          <b>{{ o.dish_name }} × {{ o.quantity }}</b>
+          <small>{{ o.ordered_at }}{{ o.note ? ' · ' + o.note : '' }}</small>
         </span>
+        <b>¥{{ fmtMoney(o.cost) }}</b>
+        <button class="link-btn" :disabled="state.saving" @click="deleteOrder(o)">撤销</button>
       </div>
-    </div>
-    <div v-if="hasBudget" class="ledger-progress">
-      <i :class="barClass" :style="{ width: pct + '%' }"></i>
-    </div>
-
-    <h2 class="section-title">这个月的点菜记录</h2>
-    <div class="list sheet">
-      <div v-for="o in state.budget.orders" :key="o.id" class="record-row" @click="deleteOrder(o)">
-        <div class="record-line">
-          <span class="name">{{ o.dish_name }} ×{{ o.quantity }}</span>
-          <span class="leaders"></span>
-          <span class="price">¥{{ fmtMoney(o.cost) }}</span>
-        </div>
-        <div class="record-meta">{{ o.ordered_at }}{{ o.note ? '，' + o.note : '' }}，点这行可撤销</div>
-      </div>
-      <div v-if="!state.budget.orders.length" class="empty">这个月还没有点菜记录<br />去菜单里挑一道吧</div>
+      <div v-if="!budget.orders.length" class="empty">这个月还没有点餐记录</div>
     </div>
   </main>
 </template>

@@ -1,33 +1,28 @@
 <script setup>
 import { ref } from 'vue'
 import { api } from '../api'
-import { state, closeModal, toast, refresh, cnMonth } from '../store'
+import { state, closeModal, toast, submit } from '../store'
 import { fmt } from '../utils'
 
-const amount = ref(state.budget?.budget ? String(state.budget.budget) : '')
+const amount = ref(state.budget?.budget || '')
 
-async function save() {
-  const value = parseFloat(amount.value)
-  if (isNaN(value) || value < 0) return toast('请输入有效金额', true)
-  try {
-    await api('/api/budget', 'PUT', { month: state.month, amount: value })
-    closeModal()
-    toast(`已设定预算 ¥${fmt(value)}`)
-    refresh('budget')
-  } catch (e) {
-    toast(e.message, true)
-  }
+function save() {
+  if (!Number.isFinite(amount.value) || amount.value < 0) return toast('请输入有效金额', true)
+  submit(async () => {
+    await api('/api/budget', 'PUT', { month: state.month, amount: amount.value })
+    return amount.value ? '已设定预算 ¥' + fmt(amount.value) : '已取消预算'
+  })
 }
 </script>
 
 <template>
-  <div>
-    <h2>{{ cnMonth(state.month) }}的伙食预算</h2>
+  <form @submit.prevent="save">
+    <h2 id="modal-title">{{ state.month.replace('-', ' 年 ') }} 月伙食预算</h2>
     <div class="form-item">
-      <label>打算花多少（元）</label>
-      <input v-model="amount" type="number" step="0.01" min="0" placeholder="如 2000" />
+      <label for="budget">预算金额（元，填 0 取消预算）</label>
+      <input id="budget" v-model="amount" type="number" step="0.01" min="0" max="99999999.99" required placeholder="如 2000" />
     </div>
-    <button class="btn-primary" @click="save">记下预算</button>
-    <button class="btn-ghost" @click="closeModal">先不记</button>
-  </div>
+    <button class="btn-primary" :disabled="state.saving">保存预算</button>
+    <button type="button" class="btn-ghost" @click="closeModal">取消</button>
+  </form>
 </template>

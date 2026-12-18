@@ -1,9 +1,11 @@
 """家常点餐后端。提供 /api 和 /uploads 两组 HTTP 接口。"""
+import json
 import os
 import re
 from datetime import date, datetime
 from decimal import Decimal, InvalidOperation, ROUND_HALF_UP
 from io import BytesIO
+from pathlib import Path
 
 from flask import Flask, jsonify, request, send_from_directory
 from PIL import Image, ImageOps
@@ -188,6 +190,17 @@ def save_dish_links(dish, items):
         dish.links.append(DishIngredient(ingredient_id=iid, quantity=qty))
 
 
+def clean_steps(value):
+    if value is None:
+        return None
+    if not isinstance(value, str):
+        raise InputError("做法步骤应为文本")
+    value = value.strip()
+    if len(value) > 5000:
+        raise InputError("做法步骤最多 5000 字")
+    return value or None
+
+
 @app.get("/api/dishes")
 def list_dishes():
     dishes = Dish.query.order_by(Dish.id).all()
@@ -206,6 +219,7 @@ def create_dish():
         name=name,
         category=data.get("category") if data.get("category") in CATEGORIES else "其他",
         description=(data.get("description") or "").strip(),
+        steps=clean_steps(data.get("steps")),
     )
     db.session.add(dish)
     db.session.flush()
@@ -229,6 +243,8 @@ def update_dish(did):
         dish.category = data["category"]
     if "description" in data:
         dish.description = (data["description"] or "").strip()
+    if "steps" in data:
+        dish.steps = clean_steps(data["steps"])
     if "ingredients" in data:
         save_dish_links(dish, data["ingredients"])
     db.session.commit()
@@ -309,6 +325,88 @@ def remove_dish_image(did):
 @app.get("/uploads/<path:filename>")
 def serve_upload(filename):
     return send_from_directory(UPLOAD_DIR, filename, max_age=3600 * 24 * 30)
+
+
+# ---------- 本地菜谱库 ----------
+RECIPE_FILE = Path(__file__).resolve().parent / "data" / "recipes.json"
+RECIPE_SYNONYMS = {"番茄": "西红柿", "西红柿": "番茄", "土豆": "马铃薯", "马铃薯": "土豆"}
+_recipes = None
+
+
+def load_recipes():
+    global _recipes
+    if _recipes is None:
+        try:
+            _recipes = json.loads(RECIPE_FILE.read_text(encoding="utf-8"))
+        except (OSError, ValueError):
+            _recipes = []
+    return _recipes
+
+
+def recipe_score(recipe, terms):
+    """每个关键词都要命中菜名、食材或简介之一，按命中位置加权求和。"""
+    name = (recipe.get("name") or "").lower()
+    ingredients = [(item.get("name") or "").lower() for item in recipe.get("ingredients") or []]
+    description = (recipe.get("description") or "").lower()
+    total = 0
+    for term in terms:
+        best = 0
+        for word in {term, RECIPE_SYNONYMS.get(term, term)}:
+            if name == word:
+                best = max(best, 100)
+            elif name.startswith(word):
+                best = max(best, 70)
+            elif word in name:
+                best = max(best, 50)
+            elif any(word in item for item in ingredients):
+                best = max(best, 20)
+            elif word in description:
+                best = max(best, 5)
+        if not best:
+            return 0
+        total += best
+    return total
+
+
+@app.get("/api/recipes/search")
+def search_recipes():
+    q = (request.args.get("q") or "").strip()
+    if not q:
+        return bad("请输入菜名或食材")
+    if len(q) > 30:
+        return bad("搜索词最多 30 字")
+    try:
+        limit = int(request.args.get("limit", 8))
+    except (TypeError, ValueError):
+        limit = 8
+    limit = max(1, min(limit, 20))
+    terms = [t for t in re.split(r"[\s,，、]+", q.lower()) if t]
+    if not terms:
+        return bad("请输入菜名或食材")
+    scored = [
+        (score, recipe)
+        for recipe in load_recipes()
+        if (score := recipe_score(recipe, terms)) > 0
+    ]
+    scored.sort(key=lambda pair: (-pair[0], len(pair[1].get("name") or ""), pair[1].get("id") or 0))
+    items = [
+        {
+            "id": r.get("id"),
+            "name": r.get("name") or "",
+            "category": r.get("category") or "其他",
+            "description": r.get("description") or "",
+            "difficulty": r.get("difficulty"),
+            "calories": r.get("calories"),
+            "steps": r.get("steps") or [],
+            "ingredients": [
+                {"name": i.get("name") or "", "quantity": i.get("quantity"), "unit": i.get("unit") or ""}
+                for i in r.get("ingredients") or []
+            ],
+            "source": r.get("source") or "HowToCook",
+        }
+        for _, r in scored[:limit]
+    ]
+    return jsonify({"items": items, "total": len(scored)})
 
 
 # ---------- 点餐 ----------
@@ -479,6 +577,9 @@ def _ensure_columns():
     if "image" not in dish_cols:
         with db.engine.begin() as conn:
             conn.exec_driver_sql("ALTER TABLE dishes ADD COLUMN image VARCHAR(120)")
+    if "steps" not in dish_cols:
+        with db.engine.begin() as conn:
+            conn.exec_driver_sql("ALTER TABLE dishes ADD COLUMN steps TEXT")
 
 
 def enable_foreign_keys(connection, _):

@@ -20,6 +20,7 @@ const rows = computed(() => dish.ingredients.map(i => {
 const money = cost => fmt(Math.round(cost / 10000) / 100)
 const total = computed(() => money(rows.value.reduce((sum, r) => sum + r.cost, 0)))
 const canOrder = computed(() => rows.value.length > 0 && rows.value.every(r => r.missing <= 0))
+const steps = computed(() => (dish.steps || '').split('\n').map(s => s.trim()).filter(Boolean))
 
 function add() {
   if (addToCart(dish, qty.value)) closeModal()
@@ -35,6 +36,12 @@ function add() {
     </div>
     <DishPhoto :dish="dish" />
     <p v-if="dish.description" class="desc">{{ dish.description }}</p>
+    <section v-if="steps.length" class="steps">
+      <h3>做法步骤</h3>
+      <ol>
+        <li v-for="(s, i) in steps" :key="i">{{ s }}</li>
+      </ol>
+    </section>
     <table v-if="rows.length" class="detail-table">
       <thead>
         <tr><th>食材</th><th>{{ qty }} 份用量</th><th>单价</th><th>小计</th></tr>

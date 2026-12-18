@@ -61,6 +61,7 @@ npm run dev
 ## 功能
 
 - **菜单**支持按分类、菜名和食材查找菜品。随机选菜优先选择食材齐全的菜，调整份数时同步计算用量、缺口和总价。可把多道菜品和主食加入购物车（本地保存，刷新不丢），在购物车里调整份数、填写整单备注并一次结算。`POST /api/orders` 同时支持单菜下单和 `items` 批量下单，整单先合并统计各食材总用量再校验库存；菜谱为空或任一食材不足时整单不成立，返回 409 并列出缺口，库存不会被扣成负数。
+- **菜谱库**添加或编辑菜品时可从本地 HowToCook 菜谱库搜索做法，一键填入分类、简介、食材用量和做法步骤，菜品详情页展示步骤。菜谱里本地还没有的食材在保存时自动以零单价、零库存新建；已有食材单位与菜谱不一致时用量留空并提示换算。菜谱库是 [HowToCook](https://github.com/Anduin2017/HowToCook) 解析出的 374 道菜（[backend/data/recipes.json](backend/data/recipes.json)），搜索接口为 `GET /api/recipes/search?q=关键词&limit=8`，按菜名、食材和简介打分（`番茄`/`西红柿`、`土豆`/`马铃薯` 同义词互通）。更新菜谱库时在 `backend/` 执行 `python build_recipes.py <HowToCook 仓库目录>` 重新生成 JSON 并重启后端。
 - **冰箱**按采购金额和数量换算单价，库存允许负数。待补货列表展示缺货与用完的食材，库存价值只统计现有存量。
 - **账本**支持按月设置预算、查看支出和余额。预算填 0 表示取消。新订单在 `order_usage` 中记录实际扣减量，撤销时按原用量回补，跳过已删除或更改单位的食材。旧订单没有快照时按当前菜谱回补。
 - **配图**优先显示上传的照片，上传接口为 `POST /api/dishes/<id>/image`，服务器自动将照片长边缩放到 1280 像素以内。默认配图使用[本地生成的示意图](.design_shots/kitchen-art.md)及 [Fluent Emoji 3D](https://github.com/microsoft/fluentui-emoji)（MIT）。食材贴纸缺失时回退至 Twemoji（CC BY 4.0）或系统表情。补图可在前端目录运行 `python download_emoji.py`。标题使用 [Ma Shan Zheng 字体子集](frontend/public/kitchen/OFL.txt)。

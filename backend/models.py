@@ -61,6 +61,7 @@ class Dish(db.Model):
     name = db.Column(db.String(64), unique=True, nullable=False)
     category = db.Column(db.String(16), nullable=False, default="其他")
     description = db.Column(db.Text)
+    steps = db.Column(db.Text)  # 做法步骤，一行一步
     image = db.Column(db.String(120))  # 菜品照片文件名（存在 uploads/ 目录）
     created_at = db.Column(db.DateTime, default=datetime.now)
 
@@ -78,6 +79,7 @@ class Dish(db.Model):
             "name": self.name,
             "category": self.category,
             "description": self.description or "",
+            "steps": self.steps or "",
             "image": self.image,
             "cost": float(money(self.cost)),
             "ingredients": [

@@ -2,7 +2,7 @@ body:has(dialog[open]) { overflow: hidden; }
 dialog {
   margin: auto; width: min(94vw, 490px); max-width: none; max-height: 90dvh;
   border: 0; border-radius: 24px; color: inherit; overscroll-behavior: contain;
-  box-shadow: 0 20px 100px #32170030;
+  overflow-y: auto; box-shadow: 0 20px 100px #32170030;
 }
 dialog::backdrop { background: #2d1b0c66; backdrop-filter: blur(3px); }
 .sheet { padding: 26px; }
@@ -14,6 +14,14 @@ dialog::backdrop { background: #2d1b0c66; backdrop-filter: blur(3px); }
 .sheet .dish-photo { border-radius: 14px; aspect-ratio: 2.65; }
 .actions { display: flex; gap: 16px; margin: -18px 0 10px; }
 .desc { font-size: 14px; color: var(--sub); margin: 12px 0; overflow-wrap: anywhere; }
+.steps { margin: 12px 0 4px; }
+.steps h3 { font-size: 15px; margin-bottom: 6px; }
+.steps ol {
+  margin: 0; padding-left: 20px; max-height: 220px; overflow-y: auto;
+  color: #5b4a3d; font-size: 14px; line-height: 1.55;
+}
+.steps li { margin-bottom: 6px; overflow-wrap: anywhere; }
+.steps li:last-child { margin-bottom: 0; }
 .detail-table { width: 100%; border-collapse: collapse; font-size: 14px; margin: 10px 0 16px; }
 .detail-table tr { border-bottom: 1px solid var(--edge); }
 .detail-table th, .detail-table td { padding: 10px 3px; text-align: right; overflow-wrap: anywhere; }
@@ -52,10 +60,31 @@ dialog::backdrop { background: #2d1b0c66; backdrop-filter: blur(3px); }
 
 .form-item { margin-bottom: 16px; }
 .form-item label { display: block; font-size: 14px; margin-bottom: 6px; }
-.sheet :is(input, select) {
+.sheet :is(input, select, textarea) {
   width: 100%; border: 1px solid #e5dace; border-radius: 11px;
   padding: 11px 12px; font-size: 15px; background: #fffdf9; height: 46px;
 }
+.sheet textarea { height: auto; min-height: 92px; resize: vertical; line-height: 1.5; }
+.recipe-box { margin-bottom: 18px; padding: 12px; border-radius: 14px; background: var(--paper); }
+.recipe-box > label { display: block; font-size: 14px; color: var(--sub); margin-bottom: 8px; }
+.recipe-search { display: flex; gap: 8px; }
+.recipe-search input { flex: 1; height: 42px; }
+.recipe-go {
+  width: auto; height: 42px; margin: 0; padding: 0 16px; flex-shrink: 0;
+  background: var(--orange); color: #fff; font-weight: 600; border-radius: 11px;
+}
+.recipe-go:disabled { opacity: .6; }
+.recipe-list { margin-top: 10px; display: grid; gap: 8px; max-height: 232px; overflow-y: auto; }
+.recipe-item {
+  width: 100%; justify-content: space-between; text-align: left; gap: 10px;
+  padding: 10px 12px; background: #fff; border: 1px solid var(--edge); border-radius: 11px;
+}
+.recipe-item:hover { border-color: var(--orange); }
+.recipe-main { min-width: 0; display: grid; gap: 2px; }
+.recipe-main b { overflow-wrap: anywhere; }
+.recipe-main small { color: var(--sub); font-size: 12px; }
+.recipe-use { color: var(--deep); font-size: 14px; font-weight: 600; flex-shrink: 0; }
+.recipe-more, .recipe-empty { margin-top: 8px; font-size: 13px; color: var(--sub); }
 .form-grid, .ing-row { display: grid; grid-template-columns: repeat(2, minmax(0,1fr)); gap: 12px; }
 .buy-preview { font-size: 14px; color: var(--deep); background: #fff3e5; border-radius: 10px; padding: 9px 12px; margin-bottom: 14px; }
 .img-pick {
@@ -64,8 +93,10 @@ dialog::backdrop { background: #2d1b0c66; backdrop-filter: blur(3px); }
   padding: 10px 12px; color: var(--sub); font-size: 14px;
 }
 .img-pick-preview { width: 56px; height: 56px; border-radius: 10px; object-fit: cover; }
-.ing-row { grid-template-columns: minmax(0,1fr) 26% 32px; gap: 8px; margin-bottom: 8px; }
+.ing-item { margin-bottom: 8px; }
+.ing-row { grid-template-columns: minmax(0,1fr) 26% 32px; gap: 8px; }
 .ing-row .remove { color: var(--sub); }
+.ing-hint { display: block; color: var(--sub); font-size: 12px; margin-top: 4px; overflow-wrap: anywhere; }
 .btn-primary, .btn-ghost { width: 100%; height: 46px; margin-top: 6px; }
 .btn-ghost { background: var(--paper); color: var(--sub); font-weight: 400; margin-top: 10px; }
 .btn-ghost.danger { color: var(--danger); }
@@ -81,7 +112,7 @@ dialog::backdrop { background: #2d1b0c66; backdrop-filter: blur(3px); }
   dialog { width: 100%; margin: auto 0 0; border-radius: 22px 22px 0 0; }
   .sheet { padding: 22px 18px calc(18px + env(safe-area-inset-bottom)); }
   .close { top: 18px; right: 14px; }
-  .sheet :is(input, select) { font-size: 16px; padding-inline: 9px; }
+  .sheet :is(input, select, textarea) { font-size: 16px; padding-inline: 9px; }
   .detail-table { font-size: 13px; }
   .stepper button { width: 38px; }
   .order-row { gap: 10px; }

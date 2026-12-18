@@ -4,6 +4,7 @@
 import os
 import tempfile
 from io import BytesIO
+from urllib.parse import quote
 
 from PIL import Image
 
@@ -78,6 +79,32 @@ assert not os.listdir(uploads.name)
 call("POST", "/api/dishes", {"name": "番茄炒蛋"}, expect=400)  # 重名
 call("PUT", f"/api/dishes/{dish['id']}", {"ingredients": [{"ingredient_id": ing["id"], "quantity": 4}]})
 call("GET", "/api/dishes")
+
+# ---- 菜谱库搜索与做法步骤 ----
+search = lambda q, extra="": call("GET", f"/api/recipes/search?q={quote(q)}{extra}")
+found = search("番茄")
+assert found["total"] > 0 and found["items"][0]["ingredients"]
+assert all({"name", "category", "description", "steps", "ingredients"} <= set(r) for r in found["items"])
+assert all({"name", "quantity", "unit"} == set(i) for r in found["items"] for i in r["ingredients"])
+assert 0 < len(search("番茄 鸡蛋", "&limit=3")["items"]) <= 3
+assert search("西红柿炒鸡蛋")["items"][0]["name"] == "西红柿炒鸡蛋"
+assert search("西红柿炒鸡蛋")["items"][0]["steps"]
+assert search("红烧肉")["items"][0]["name"].endswith("红烧肉")
+assert search("zzzznothing") == {"items": [], "total": 0}
+call("GET", "/api/recipes/search", expect=400)
+call("GET", "/api/recipes/search?q=%20", expect=400)
+call("GET", f"/api/recipes/search?q={'长' * 31}", expect=400)
+
+steps = "番茄切块\n鸡蛋打散\n下锅翻炒"
+step_dish = call("POST", "/api/dishes", {
+    "name": "番茄炒蛋（步骤）", "category": "素菜", "description": "测试步骤",
+    "steps": steps, "ingredients": [{"ingredient_id": ing["id"], "quantity": 1}],
+}, expect=201)
+assert step_dish["steps"] == steps
+assert call("PUT", f"/api/dishes/{step_dish['id']}", {"steps": "  "})["steps"] == ""
+call("PUT", f"/api/dishes/{step_dish['id']}", {"steps": 123}, expect=400)
+call("PUT", f"/api/dishes/{step_dish['id']}", {"steps": "长" * 5001}, expect=400)
+call("DELETE", f"/api/dishes/{step_dish['id']}")
 
 # ---- 点餐：快照成本 + 扣库存 ----
 order = call("POST", "/api/orders", {"dish_id": dish["id"], "quantity": 2, "note": "少放葱"}, expect=201)

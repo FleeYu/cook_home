@@ -17,6 +17,7 @@ CREATE TABLE IF NOT EXISTS dishes (
   name VARCHAR(64) NOT NULL UNIQUE,
   category VARCHAR(16) NOT NULL DEFAULT '其他',
   description TEXT,
+  steps TEXT COMMENT '做法步骤，一行一步',
   image VARCHAR(120) NULL COMMENT '菜品照片文件名（uploads/ 目录）',
   created_at DATETIME NULL
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4;

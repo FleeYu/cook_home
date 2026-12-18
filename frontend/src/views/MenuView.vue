@@ -1,6 +1,6 @@
 <script setup>
 import { computed, ref } from 'vue'
-import { state, openModal } from '../store'
+import { state, openModal, addToCart } from '../store'
 import { fmt } from '../utils'
 import DishPhoto from '../components/DishPhoto.vue'
 import Icon from '../components/Icon.vue'
@@ -68,7 +68,7 @@ function choose() {
           <span class="dish-footer">
             <span class="price"><small>¥</small>{{ fmt(d.cost) }}</span><span class="unit">/ 份</span>
             <span v-if="d.ingredients.length && !ready(d)" class="shortage">缺食材</span>
-            <span class="add"><Icon name="plus" :size="22" /></span>
+            <span class="add" title="加入购物车" @click.stop="addToCart(d, 1)"><Icon name="plus" :size="22" /></span>
           </span>
         </span>
       </button>

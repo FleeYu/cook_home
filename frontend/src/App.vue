@@ -1,6 +1,7 @@
 <script setup>
-import { onMounted, ref, watch } from 'vue'
-import { state, switchTab, closeModal, refresh } from './store'
+import { computed, onMounted, ref, watch } from 'vue'
+import { state, switchTab, closeModal, refresh, openModal, cartCount, cartTotal } from './store'
+import { fmt } from './utils'
 import Icon from './components/Icon.vue'
 import MenuView from './views/MenuView.vue'
 import IngredientView from './views/IngredientView.vue'
@@ -9,6 +10,7 @@ import DishDetailModal from './components/DishDetailModal.vue'
 import DishFormModal from './components/DishFormModal.vue'
 import IngredientFormModal from './components/IngredientFormModal.vue'
 import BudgetFormModal from './components/BudgetFormModal.vue'
+import CartModal from './components/CartModal.vue'
 
 const tabs = { menu: '菜单', ingredient: '冰箱', budget: '账本' }
 const modals = {
@@ -16,7 +18,10 @@ const modals = {
   dishForm: DishFormModal,
   ingForm: IngredientFormModal,
   budgetForm: BudgetFormModal,
+  cart: CartModal,
 }
+const count = computed(() => cartCount())
+const total = computed(() => cartTotal())
 const today = new Date().toLocaleDateString('zh-CN', { month: 'long', day: 'numeric', weekday: 'long' })
 const dialog = ref(null)
 watch(() => state.modal, (modal) => {
@@ -54,6 +59,12 @@ onMounted(() => refresh('menu'))
       <BudgetView v-show="state.tab === 'budget'" />
     </div>
   </div>
+
+  <button v-if="count" class="cart-fab" aria-label="打开购物车" @click="openModal('cart')">
+    <span class="cart-ico"><Icon name="cart" :size="23" /><b class="badge">{{ count }}</b></span>
+    <span class="sum">合计 <b>¥{{ fmt(total) }}</b></span>
+    <span class="go">去结算</span>
+  </button>
 
   <dialog ref="dialog" aria-labelledby="modal-title" @cancel.prevent="closeModal" @click.self="closeModal">
     <div v-if="state.modal" class="sheet">

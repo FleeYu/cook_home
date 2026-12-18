@@ -312,54 +312,93 @@ def serve_upload(filename):
 
 
 # ---------- 点餐 ----------
+def parse_order_items(data):
+    """单个 dish_id 或购物车 items 都归一化为 [(dish, qty)]，同菜品合并份数。"""
+    raw_items = data.get("items") if "items" in data else [data]
+    if not isinstance(raw_items, list) or not raw_items:
+        raise InputError("请先添加菜品到购物车")
+    if len(raw_items) > 30:
+        raise InputError("一次最多点 30 道菜")
+    merged = {}
+    for row in raw_items:
+        if not isinstance(row, dict):
+            raise InputError("点餐明细无效")
+        dish = db.session.get(Dish, positive_id(row.get("dish_id")))
+        if not dish:
+            raise InputError("菜品不存在或已删除")
+        if not re.fullmatch(r"[1-9][0-9]?", str(row.get("quantity", 1))):
+            raise InputError("点餐份数应为 1 到 99 的整数")
+        qty = int(row.get("quantity", 1))
+        if dish.id in merged:
+            merged[dish.id][1] += qty
+            if merged[dish.id][1] > 99:
+                raise InputError("点餐份数应为 1 到 99 的整数")
+        else:
+            merged[dish.id] = [dish, qty]
+    return list(merged.values())
+
+
 @app.post("/api/orders")
 def create_order():
     data = request.get_json(silent=True) or {}
-    dish = db.get_or_404(Dish, positive_id(data.get("dish_id")))
-    if not re.fullmatch(r"[1-9][0-9]?", str(data.get("quantity", 1))):
-        return bad("点餐份数应为 1 到 99 的整数")
-    qty = int(data.get("quantity", 1))
     note = data.get("note") or ""
     if not isinstance(note, str) or len(note) > 200:
         return bad("备注最多 200 字")
+    batch = "items" in data
+    ordered = parse_order_items(data)
 
-    # 先算账再改库存：没配食材或库存不足时，整笔订单都不成立。
-    if not dish.links:
-        return bad("这道菜还没配食材，无法下单", 409)
+    # 先汇总整单食材需求再改库存：没配食材或任一食材不足时，整单都不成立。
+    needs = {}
+    for dish, qty in ordered:
+        if not dish.links:
+            return bad(f"「{dish.name}」还没配食材，无法下单", 409)
+        for link in dish.links:
+            entry = needs.setdefault(link.ingredient_id, [link.ingredient, Decimal(0)])
+            entry[1] += link.quantity * qty
     shortages = []
-    for link in dish.links:
-        item = link.ingredient
-        need = link.quantity * qty
-        if Decimal(item.stock or 0) < need:
+    for item, need in needs.values():
+        stock = Decimal(item.stock or 0)
+        if stock < need:
             shortages.append(
                 f"{item.name}（需 {fmt_number(need)} {item.unit}，"
-                f"现有 {fmt_number(Decimal(item.stock or 0))} {item.unit}）"
+                f"现有 {fmt_number(stock)} {item.unit}）"
             )
     if shortages:
         return bad("食材不足，无法下单：" + "；".join(shortages), 409)
 
-    unit_cost = dish.cost
-    order = Order(
-        dish_id=dish.id,
-        dish_name=dish.name,
-        quantity=qty,
-        unit_cost=money(unit_cost),
-        cost=number(unit_cost * qty, "点餐金额"),
-        note=note.strip() or None,
-    )
-    # 按菜谱扣减库存，扣成负数表示缺口
-    for link in dish.links:
-        amount = link.quantity * qty
-        item = link.ingredient
-        number(item.stock - amount, "剩余库存", negative=True)
-        order.usage.append(OrderUsage(ingredient_id=item.id, quantity=amount, unit=item.unit))
-        item.stock = Ingredient.stock - amount
-    if not dish.links:
-        # 空菜谱也要与没有用量快照的历史订单区分。
-        order.usage.append(OrderUsage(quantity=0))
-    db.session.add(order)
+    orders = []
+    for dish, qty in ordered:
+        unit_cost = dish.cost
+        order = Order(
+            dish_id=dish.id,
+            dish_name=dish.name,
+            quantity=qty,
+            unit_cost=money(unit_cost),
+            cost=number(unit_cost * qty, "点餐金额"),
+            note=note.strip() or None,
+        )
+        for link in dish.links:
+            order.usage.append(
+                OrderUsage(ingredient_id=link.ingredient_id, quantity=link.quantity * qty, unit=link.ingredient.unit)
+            )
+        db.session.add(order)
+        orders.append(order)
+    # 按整单合计用量扣减库存，扣成负数表示缺口
+    for item, need in needs.values():
+        number(item.stock - need, "剩余库存", negative=True)
+        item.stock = Ingredient.stock - need
     db.session.commit()
-    return jsonify(order.to_dict()), 201
+
+    if batch:
+        total_cost = sum((order.cost for order in orders), Decimal(0))
+        return jsonify(
+            {
+                "items": [order.to_dict() for order in orders],
+                "count": sum(order.quantity for order in orders),
+                "cost": float(money(total_cost)),
+            }
+        ), 201
+    return jsonify(orders[0].to_dict()), 201
 
 
 @app.delete("/api/orders/<int:oid>")

@@ -1,6 +1,6 @@
 <script setup>
 import { computed, ref } from 'vue'
-import { state, placeOrder, deleteDish, openModal } from '../store'
+import { state, placeOrder, deleteDish, openModal, closeModal, addToCart } from '../store'
 import { fmt, fmtPrice } from '../utils'
 import DishPhoto from './DishPhoto.vue'
 import Icon from './Icon.vue'
@@ -20,6 +20,10 @@ const rows = computed(() => dish.ingredients.map(i => {
 const money = cost => fmt(Math.round(cost / 10000) / 100)
 const total = computed(() => money(rows.value.reduce((sum, r) => sum + r.cost, 0)))
 const canOrder = computed(() => rows.value.length > 0 && rows.value.every(r => r.missing <= 0))
+
+function add() {
+  if (addToCart(dish, qty.value)) closeModal()
+}
 </script>
 
 <template>
@@ -52,9 +56,12 @@ const canOrder = computed(() => rows.value.length > 0 && rows.value.every(r => r
         <b>{{ qty }}</b>
         <button aria-label="加一份" :disabled="qty === 99" @click="qty++"><Icon name="plus" /></button>
       </div>
-      <button class="primary" :disabled="state.saving || !canOrder" @click="placeOrder(dish, qty, note)">
-        {{ canOrder ? `确认点餐 ¥${total}` : (rows.length ? '食材不足，无法点餐' : '请先补充食材') }}
+      <button class="primary" :disabled="state.saving || !canOrder" @click="add">
+        <Icon name="cart" :size="19" />{{ canOrder ? `加入购物车 ¥${total}` : (rows.length ? '食材不足' : '请先补充食材') }}
       </button>
     </div>
+    <button v-if="canOrder" class="link-btn direct-order" :disabled="state.saving" @click="placeOrder(dish, qty, note)">
+      不想凑单？直接点餐并记账
+    </button>
   </div>
 </template>
